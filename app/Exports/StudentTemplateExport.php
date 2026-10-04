@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\VocationalProgram;
+use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -12,7 +13,7 @@ use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class StudentTemplateExport implements WithColumnWidths, WithEvents, WithHeadings, WithStyles, WithTitle
+class StudentTemplateExport implements Export, WithColumnWidths, WithEvents, WithHeadings, WithStyles, WithTitle
 {
     public function title(): string
     {

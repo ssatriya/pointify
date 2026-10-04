@@ -2,10 +2,17 @@
 
 use App\Exports\StudentTemplateExport;
 use App\Models\User;
+use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Events\AfterSheet;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+it('implements the marker export interface required by Excel::download', function () {
+    // `Excel::download()` type-hints the `Export` marker interface. Exports that
+    // only use With* concerns (no From*) must implement it explicitly.
+    expect(new StudentTemplateExport)->toBeInstanceOf(Export::class);
+});
 
 it('declares a styles return type compatible with the WithStyles interface', function () {
     $method = new ReflectionMethod(StudentTemplateExport::class, 'styles');
