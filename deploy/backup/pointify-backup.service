@@ -1,0 +1,19 @@
+[Unit]
+Description=Pointify PostgreSQL backup to Cloudflare R2
+Documentation=file:/var/www/pointify/deploy/backup/pointify-pg-backup.sh
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pointify-pg-backup.sh
+
+# A dump of a large database plus an offsite upload can take a while.
+TimeoutStartSec=1800
+
+# The dumps contain student records, so keep them off world-readable paths.
+UMask=0077
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pointify-backup

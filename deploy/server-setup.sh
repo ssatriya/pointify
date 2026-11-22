@@ -45,6 +45,9 @@ curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
 apt install -y nodejs
 npm install -g pnpm
 
+# Install restic for encrypted, deduplicated database backups to Cloudflare R2
+apt install -y restic
+
 # Install Composer
 curl -sS https://getcomposer.org/installer | php
 mv composer.phar /usr/local/bin/composer
@@ -127,5 +130,15 @@ echo "  4. Copy deploy/supervisor-workers.conf to /etc/supervisor/conf.d/"
 echo "  5. Run: sudo supervisorctl reread && sudo supervisorctl update"
 echo "  6. Run: sudo nginx -t && sudo systemctl reload nginx"
 echo "  7. Get SSL: sudo certbot --nginx -d your-domain.com"
+echo ""
+echo "Database backups (Cloudflare R2):"
+echo "  8. Create an R2 bucket and API token (Object Read & Write, scoped to that bucket)"
+echo "  9. cp deploy/backup/pointify-backup.sh /usr/local/bin/ && chmod +x /usr/local/bin/pointify-pg-backup.sh"
+echo " 10. cp deploy/backup/pointify-backup.env.example /etc/pointify-backup.env"
+echo "     sudo chmod 600 /etc/pointify-backup.env && sudo chown root:root /etc/pointify-backup.env"
+echo " 11. Fill in /etc/pointify-backup.env, then initialise the repository:"
+echo "     sudo restic -r s3:https://ACCOUNT_ID.r2.cloudflarestorage.com/pointify-backups init"
+echo " 12. cp deploy/backup/pointify-backup.{service,timer} /etc/systemd/system/"
+echo "     sudo systemctl daemon-reload && sudo systemctl enable --now pointify-backup.timer"
 echo ""
 echo "============================================"

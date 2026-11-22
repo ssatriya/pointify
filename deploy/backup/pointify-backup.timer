@@ -1,0 +1,16 @@
+[Unit]
+Description=Daily Pointify PostgreSQL backup to Cloudflare R2
+
+[Timer]
+# 02:30 UTC, well outside your deploy window and any local working hours.
+OnCalendar=*-*-* 02:30:00 UTC
+
+# If the server was down or powered off at 02:30, run the missed backup on
+# next boot rather than silently skipping a day.
+Persistent=true
+
+# Spread the start so several timers never compete for the same 2 vCPU.
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target
