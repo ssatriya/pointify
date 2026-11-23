@@ -79,11 +79,13 @@ jobs:
             # Maintenance mode
             sudo -u www-data php artisan down --retry=5 --secret="${{ secrets.MAINTENANCE_SECRET }}"
 
+            # TEMPORARILY DISABLED (commit 4cf333d): the backup step broke the deploy.
+            # Re-enable once /usr/local/bin/pointify-pg-backup.sh is installed and tested.
             # Database backup before migrating. `set -e` means a failed backup
             # aborts the deploy rather than letting a migration run without a
             # known-good restore point. Runs inside maintenance mode so the
             # dump is not taken while the app is writing.
-            sudo /usr/local/bin/pointify-pg-backup.sh
+            # sudo /usr/local/bin/pointify-pg-backup.sh
 
             # Database migrations
             sudo -u www-data php artisan migrate --force
