@@ -1,109 +1,85 @@
-name: Deploy to VPS
+name: Deploy
 
 on:
-  push:
-    branches: [main]
+  release:
+    types: [published]
 
 concurrency:
   group: production-deploy
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 15
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4.2.2
-
-      - name: Setup SSH key
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.VPS_HOST }} >> ~/.ssh/known_hosts
-
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            set -e
+          php-version: "8.3"
+          extensions: gd, intl, zip, bcmath, pdo_sqlite
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: pnpm install --frozen-lockfile && pnpm run build
+      - run: php artisan test --compact --testsuite=Unit,Feature
 
-            DEPLOY_DIR="/var/www/pointify"
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/ssatriya/pointify:${{ github.event.release.tag_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-            if [ ! -d "$DEPLOY_DIR" ]; then
-              echo ">>> First deploy: cloning repo..."
-              sudo mkdir -p /var/www
-              sudo chown -R $USER:$USER /var/www
-              git clone https://github.com/ssatriya/pointify.git $DEPLOY_DIR
-              cd $DEPLOY_DIR
-
-              composer install --no-dev --optimize-autoloader --no-interaction
-
-              php artisan key:generate
-              php artisan storage:link
-            fi
-
-            cd $DEPLOY_DIR
-
-            # Fix permissions before git operations
-            sudo chown -R $USER:$USER storage bootstrap/cache
-            sudo chmod -R 775 storage bootstrap/cache
-
-            # Always update .env from secret
-            echo "${{ secrets.VPS_ENV_FILE }}" > .env
-
-            # Generate APP_KEY if empty
-            if ! grep -q "^APP_KEY=base64:" .env; then
-              echo ">>> Generating APP_KEY..."
-              php artisan key:generate --force
-            fi
-
-            git fetch origin
-            git reset --hard origin/main
-
-            composer install --no-dev --optimize-autoloader --no-interaction
-
-            # Build frontend assets (as ubuntu user)
-            pnpm install --frozen-lockfile
-            NODE_OPTIONS=--max-old-space-size=512 pnpm run build
-
-            # Fix permissions for web server (after build, before artisan commands)
-            sudo chown -R www-data:www-data storage bootstrap/cache
-            sudo chmod -R 775 storage bootstrap/cache
-
-            # Maintenance mode
-            sudo -u www-data php artisan down --retry=5 --secret="${{ secrets.MAINTENANCE_SECRET }}"
-
-            # TEMPORARILY DISABLED (commit 4cf333d): the backup step broke the deploy.
-            # Re-enable once /usr/local/bin/pointify-pg-backup.sh is installed and tested.
-            # Database backup before migrating. `set -e` means a failed backup
-            # aborts the deploy rather than letting a migration run without a
-            # known-good restore point. Runs inside maintenance mode so the
-            # dump is not taken while the app is writing.
-            # sudo /usr/local/bin/pointify-pg-backup.sh
-
-            # Database migrations
-            sudo -u www-data php artisan migrate --force
-
-            # Clear & rebuild caches
-            sudo -u www-data php artisan optimize:clear
-            sudo -u www-data php artisan config:cache
-            sudo -u www-data php artisan route:cache
-            sudo -u www-data php artisan view:cache
-            sudo -u www-data php artisan event:cache
-
-            # Restart queue workers
-            sudo -u www-data php artisan queue:restart
-
-            # Reset OPcache
-            sudo systemctl reload php8.3-fpm
-
-            # Exit maintenance mode
-            sudo -u www-data php artisan up
-
-            echo ">>> Deploy completed successfully!"
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+      TAG: ${{ github.event.release.tag_name }}
+      REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy
+        run: |
+          scp deploy/docker/pointify/compose.yaml deploy/docker/pointify/deploy.sh "$TARGET:/srv/pointify/"
+          printf '%s' "$REGISTRY_TOKEN" | ssh "$TARGET" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh "$TARGET" "/srv/pointify/deploy.sh '$TAG'; status=\$?; docker logout ghcr.io; exit \$status"

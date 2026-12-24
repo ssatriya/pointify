@@ -1,0 +1,29 @@
+name: pointify
+
+services:
+  app:
+    image: ghcr.io/ssatriya/pointify:${TAG:?set TAG in .env}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      LOG_CHANNEL: stderr
+    volumes:
+      - storage:/app/storage/app
+    networks:
+      edge:
+        aliases: [pointify]
+      db:
+    mem_limit: 768m
+    logging:
+      options:
+        max-size: 10m
+        max-file: "5"
+
+networks:
+  edge:
+    external: true
+  db:
+    external: true
+
+volumes:
+  storage:

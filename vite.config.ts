@@ -6,7 +6,7 @@ import laravel from "laravel-vite-plugin";
 import { defineConfig } from "vite";
 import { visualizer } from "rollup-plugin-visualizer";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
     optimizeDeps: {
         include: ["lucide-react", "@tabler/icons-react"],
     },
@@ -25,7 +25,8 @@ export default defineConfig({
         wayfinder({
             formVariants: true,
         }),
-        visualizer({ open: true }),
+        // Bundle report, only on request: vite build --mode analyze
+        mode === "analyze" && visualizer({ open: true }),
     ],
     build: {
         chunkSizeWarningLimit: 300,
@@ -51,4 +52,4 @@ export default defineConfig({
             },
         },
     },
-});
+}));
