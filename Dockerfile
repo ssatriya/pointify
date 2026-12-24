@@ -19,7 +19,11 @@ FROM vendor AS assets
 COPY --from=node:24-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:24-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && npm install -g pnpm@10
-RUN pnpm install --frozen-lockfile && pnpm run build
+# Without this APP_ENV defaults to production, which forces APP_URL (localhost
+# here) into every Wayfinder route. The grep fails the build if that happens.
+RUN pnpm install --frozen-lockfile \
+    && APP_ENV=build pnpm run build \
+    && ! grep -rqE "url: ['\"\`](https?:)?//" resources/js/routes resources/js/actions
 
 FROM base AS app
 LABEL org.opencontainers.image.source="https://github.com/ssatriya/pointify"
